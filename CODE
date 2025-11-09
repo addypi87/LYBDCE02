@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agri-Insight: Farmer & Officer Dashboards</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@3.7.1/dist/chart.min.js"></script>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+    
+    <style>
+        /* General Body and Font Styles */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc; /* Lighter Slate Background */
+            padding-top: 5rem; /* Space for the fixed, taller navbar */
+        }
+        /* Dashboard Card Styles (Softer shadow, more rounded) */
+        .dashboard-card {
+            transition: all 0.3s ease;
+            background: #ffffff;
+            border-radius: 1rem; /* More rounded */
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05), 0 4px 6px -2px rgba(0, 0, 0, 0.03);
+            border: 1px solid #f1f5f9;
+        }
+        .dashboard-card:hover { 
+            transform: translateY(-3px) scale(1.005); /* Subtle lift and expansion */
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.08); 
+        }
+        /* Loading Bar Styles */
+        .loading-bar { animation: progress 1.5s infinite linear; }
+        @keyframes progress {
+            0% { transform: translateX(-100%); }
+            100% { transform: translateX(100%); }
+        }
+        .progress-container { overflow: hidden; height: 6px; background-color: #e2e8f0; border-radius: 9999px; }
+        .progress-bar { width: 100%; height: 100%; background-color: #16a34a; /* Green for progress */ }
+        
+        /* Custom scrollbar for analysis/log */
+        .custom-scroll::-webkit-scrollbar { width: 8px; }
+        .custom-scroll::-webkit-scrollbar-thumb { background-color: #94a3b8; border-radius: 4px; }
+        .custom-scroll::-webkit-scrollbar-track { background-color: #e2e8f0; }
+
+        /* Custom styles for the active navbar link */
+        .nav-link.active {
+            color: #ffffff;
+            background-color: #16a34a; /* Green */
+            box-shadow: 0 4px 6px -1px rgba(22, 163, 74, 0.4);
+        }
+
+        /* Subtle Fade-in Animation for cards on load */
+        .fade-in {
+            animation: fadeIn 0.8s ease-out;
+        }
+        @keyframes fadeIn {
+            0% { opacity: 0; transform: translateY(10px); }
+            100% { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="p-4 sm:p-8">
+
+    <nav class="fixed top-0 left-0 right-0 bg-white shadow-xl z-[90]">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
+            <div class="flex-shrink-0 flex items-center">
+                <i data-lucide="leaf" class="w-8 h-8 mr-2 text-green-600"></i>
+                <span class="text-2xl font-extrabold text-gray-900">Agri-Insight</span>
+            </div>
+
+            <div class="flex space-x-2">
+                <a href="#farmer-feedback" id="nav-farmer" class="nav-link active px-4 py-2 rounded-lg text-sm font-semibold transition duration-200 hover:bg-green-100 hover:text-green-700">
+                    <span class="flex items-center">
+                        <i data-lucide="home" class="w-4 h-4 mr-1"></i>
+                        Farmer Feedback
+                    </span>
+                </a>
+                <a href="#officer-dashboard" id="nav-officer" class="nav-link px-4 py-2 rounded-lg text-sm font-semibold text-gray-700 hover:bg-green-100 hover:text-green-700 transition duration-200">
+                    <span class="flex items-center">
+                        <i data-lucide="layout-dashboard" class="w-4 h-4 mr-1"></i>
+                        Officer Dashboard
+                    </span>
+                </a>
+            </div>
+        </div>
+    </nav>
+    <div id="app" class="max-w-7xl mx-auto">
+    
+        <div id="alert-box" class="fixed top-4 right-4 z-50"></div>
+
+        <div id="farmer-feedback-page">
+            <header class="text-center mb-10">
+                <h1 class="text-4xl sm:text-5xl font-extrabold text-gray-800">
+                    किसान फ़ीडबैक दर्ज करें <span class="text-green-600">(Farmer Input)</span>
+                </h1>
+                <p class="text-gray-500 mt-2 text-lg">Speak or type your feedback below. We're listening!</p>
+            </header>
+
+            <div class="dashboard-card p-6 mb-8 fade-in">
+                <h2 class="text-2xl font-bold mb-4 text-gray-700 border-b pb-2 border-gray-100 flex items-center">
+                    <i data-lucide="message-square-plus" class="w-6 h-6 mr-2 text-green-600"></i>
+                    नया फीडबैक दर्ज करें (Input)
+                </h2>
+                <textarea
+                    id="feedback-text"
+                    class="w-full p-4 border border-gray-300 rounded-lg focus:ring-green-500 focus:border-green-500 transition duration-150 resize-none text-gray-700 text-lg"
+                    rows="4"
+                    placeholder="यहाँ अपना फीडबैक बोलें या टाइप करें... (Speak or type your feedback here...)"
+                ></textarea>
+                
+                <div class="flex flex-col sm:flex-row space-y-4 sm:space-y-0 sm:space-x-4 mt-4">
+                    <button id="record-btn" class="flex-1 px-6 py-3 bg-red-600 text-white font-semibold rounded-lg shadow-md hover:bg-red-700 transition duration-150 disabled:opacity-50 disabled:cursor-not-allowed transform hover:scale-[1.01]">
+                        <span id="record-icon-text" class="flex items-center justify-center">
+                            <i data-lucide="mic" class="w-5 h-5 mr-2"></i>
+                            रिकॉर्ड करें (Record)
+                        </span>
+                    </button>
+                    <button id="submit-btn" class="flex-1 px-6 py-3 bg-green-600 text-white font-semibold rounded-lg shadow-md hover:bg-green-700 transition duration-150 disabled:opacity-50 disabled:cursor-not-allowed transform hover:scale-[1.01]" disabled>
+                        <span class="flex items-center justify-center">
+                            <i data-lucide="zap" class="w-5 h-5 mr-2"></i>
+                            विश्लेषण करें और सहेजें (Analyze & Save)
+                        </span>
+                    </button>
+                </div>
+                
+                <div id="loading-indicator" class="progress-container mt-4 hidden">
+                    <div class="progress-bar loading-bar"></div>
+                </div>
+
+                <p id="speech-status" class="text-sm text-center mt-4 text-gray-500"></p>
+            </div>
+
+            <div class="dashboard-card p-6 text-center bg-green-50 border-green-200 fade-in" style="animation-delay: 0.1s;">
+                <i data-lucide="hand-heart" class="w-10 h-10 mx-auto text-green-600 mb-3 animate-pulse"></i>
+                <h3 class="text-xl font-bold text-gray-700">आपकी राय हमारे लिए महत्वपूर्ण है।</h3>
+                <p class="text-gray-500">Your valuable feedback helps us improve seeds, tools, and support programs.</p>
+            </div>
+        </div> <div id="officer-dashboard-page" class="hidden">
+            <header class="text-center mb-10">
+                <h1 class="text-4xl sm:text-5xl font-extrabold text-gray-800">
+                    अधिकारी विश्लेषण डैशबोर्ड <span class="text-green-600">(Officer Dashboard)</span>
+                </h1>
+                <p class="text-gray-500 mt-2 text-lg">Centralized data view for trend analysis and action planning.</p>
+            </header>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            
+                <div class="dashboard-card p-6 border-l-4 border-green-500 fade-in">
+                    <h3 class="text-lg font-bold text-gray-700 mb-4 flex items-center">
+                        <i data-lucide="database" class="w-5 h-5 mr-2 text-green-600"></i>
+                        कुल फीडबैक (Total Feedback)
+                    </h3>
+                    <p id="total-feedback" class="text-5xl font-extrabold text-green-700">0</p>
+                    <p class="text-sm text-gray-500 mt-2">Total entries collected</p>
+                </div>
+
+                <div class="dashboard-card p-6 border-l-4 border-amber-500 fade-in" style="animation-delay: 0.1s;">
+                    <h3 class="text-lg font-bold text-gray-700 mb-4 flex items-center">
+                        <i data-lucide="tag" class="w-5 h-5 mr-2 text-amber-600"></i>
+                        शीर्ष मुद्दे (Top Issues by Topic)
+                    </h3>
+                    <div id="top-topics-list" class="space-y-3">
+                        <p class="text-gray-400">Loading topics...</p>
+                    </div>
+                </div>
+                
+                <div class="dashboard-card p-6 border-l-4 border-indigo-500 fade-in" style="animation-delay: 0.2s;">
+                    <h3 class="text-lg font-bold text-gray-700 mb-4 flex items-center">
+                        <i data-lucide="pie-chart" class="w-5 h-5 mr-2 text-indigo-600"></i>
+                        भावनात्मक रुझान (Sentiment Trend)
+                    </h3>
+                    <div class="h-52">
+                        <canvas id="sentiment-chart"></canvas>
+                    </div>
+                </div>
+            </div> <div class="dashboard-card p-6 fade-in" style="animation-delay: 0.3s;">
+                <h2 class="text-2xl font-bold mb-4 text-gray-700 border-b pb-2 border-gray-100 flex items-center">
+                    <i data-lucide="clipboard-list" class="w-6 h-6 mr-2 text-gray-600"></i>
+                    सभी रिकॉर्ड किए गए फीडबैक (All Recorded Feedback)
+                </h2>
+                <div id="feedback-list" class="space-y-4 custom-scroll max-h-[500px] overflow-y-auto p-2">
+                    <p id="list-placeholder" class="text-center text-gray-400 p-4">Initializing Firebase...</p>
+                </div>
+            </div>
+        </div> </div>
+
+    <script type="module">
+        // Standard Firebase imports using CDN URLs
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, query, orderBy, onSnapshot, addDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { Timestamp, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        setLogLevel('debug'); // Enable Firestore debug logging
+
+        // --- USER-PROVIDED CONFIGURATION (REPLACE WITH YOUR KEYS) ---
+        const firebaseConfig = {
+            // NOTE: These API keys are examples. Replace them with your *actual* keys if deploying.
+            apiKey: " AIzaSyCzGd7dM02sSmvK_VpmIl8OZVPDNStmofc",
+            authDomain: "gen-lang-client-0388660962.firebaseapp.com",
+            projectId: "gen-lang-client-0388660962",
+            storageBucket: "gen-lang-client-0388660962.firebasestorage.app",
+            messagingSenderId: "193429735229",
+            appId: "1:193429735229:web:4d5e2a67af1ec4922b6754",
+            measurementId: "G-65MY7BC4YV"
+        };
+        
+        const API_KEY = "AIzaSyAkAp8IvyK5_iH80VQMyiEkrmiccGESqLg";
+        // ---------------------------------------------------
+
+        // --- GLOBAL SETUP ---
+        let app;
+        let db;
+        let auth;
+        let userId = 'anonymous'; 
+        let chartInstance = null;
+        let isFirebaseReady = false; 
+        
+        const LLM_MODEL = 'gemini-2.5-flash-preview-09-2025';
+        const GEMINI_API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${LLM_MODEL}:generateContent?key=`;
+        
+        const SYSTEM_INSTRUCTION = "You are an expert agricultural and product analyst. Analyze the following farmer feedback written in Hindi or English (or a mix). Determine the core sentiment (POSITIVE, NEGATIVE, or NEUTRAL), extract the main product or topic mentioned, and provide a concise, single-sentence summary of the key message. Output the response strictly as a JSON object with the keys: 'sentiment', 'topic', and 'summary'. Do not include any other text or markdown formatting in your output.";
+        
+        // --- DOM Elements ---
+        const farmerPage = document.getElementById('farmer-feedback-page');
+        const officerPage = document.getElementById('officer-dashboard-page');
+        const navFarmer = document.getElementById('nav-farmer');
+        const navOfficer = document.getElementById('nav-officer');
+
+        // Elements
+        const feedbackTextarea = document.getElementById('feedback-text');
+        const recordBtn = document.getElementById('record-btn');
+        const submitBtn = document.getElementById('submit-btn');
+        const loadingIndicator = document.getElementById('loading-indicator');
+        const feedbackList = document.getElementById('feedback-list');
+        const totalFeedbackElement = document.getElementById('total-feedback');
+        const listPlaceholder = document.getElementById('list-placeholder');
+        const speechStatusElement = document.getElementById('speech-status');
+        const topTopicsList = document.getElementById('top-topics-list');
+        
+        // --- PAGE SWITCHING LOGIC ---
+        const switchPage = (target) => {
+            // Update UI State
+            if (target === 'officer') {
+                farmerPage.classList.add('hidden');
+                officerPage.classList.remove('hidden');
+                navFarmer.classList.remove('active');
+                navFarmer.classList.add('text-gray-700');
+                navOfficer.classList.add('active');
+                navOfficer.classList.remove('text-gray-700');
+            } else { // 'farmer'
+                officerPage.classList.add('hidden');
+                farmerPage.classList.remove('hidden');
+                navOfficer.classList.remove('active');
+                navOfficer.classList.add('text-gray-700');
+                navFarmer.classList.add('active');
+                navFarmer.classList.remove('text-gray-700');
+            }
+
+            // Manually force Chart.js update if switching to the Officer page to fix render issues
+             if (target === 'officer' && chartInstance) {
+                setTimeout(() => {
+                    chartInstance.resize();
+                    chartInstance.update();
+                }, 50); // Small delay to ensure the container is visible
+            }
+        };
+
+        // --- UTILITY FUNCTIONS ---
+        const alertUser = (message, type = 'info') => {
+            const alertBox = document.getElementById('alert-box');
+            let color, icon;
+
+            switch (type) {
+                case 'success':
+                    color = 'bg-green-500';
+                    icon = 'check-circle';
+                    break;
+                case 'error':
+                    color = 'bg-red-500';
+                    icon = 'x-circle';
+                    break;
+                case 'info':
+                default:
+                    color = 'bg-blue-500';
+                    icon = 'info';
+                    break;
+            }
+
+            const alertDiv = document.createElement('div');
+            alertDiv.className = `${color} text-white p-3 rounded-xl shadow-xl mb-3 flex items-center transition-all duration-300 transform translate-x-0`;
+            alertDiv.innerHTML = `
+                <i data-lucide="${icon}" class="w-5 h-5 mr-2"></i>
+                <span>${message}</span>
+            `;
+
+            const iconElement = alertDiv.querySelector('i');
+            if (iconElement) {
+                lucide.createIcons({ icons: { [icon]: lucide[icon] }, attrs: { class: 'w-5 h-5 mr-2' } });
+            }
+
+            alertBox.appendChild(alertDiv);
+            
+            setTimeout(() => {
+                alertDiv.classList.add('opacity-0', 'translate-x-full');
+                setTimeout(() => alertDiv.remove(), 300);
+            }, 5000);
+        };
+
+        const safeJsonParse = (text) => {
+            try {
+                const jsonMatch = text.match(/```json\s*([\s\S]*?)\s*```/i);
+                if (jsonMatch && jsonMatch[1]) {
+                    return JSON.parse(jsonMatch[1]);
+                }
+                return JSON.parse(text);
+            } catch (e) {
+                console.error("JSON Parsing Error:", e);
+                console.error("Raw text was:", text);
+                return null;
+            }
+        };
+
+        const analyzeFeedback = async (feedbackText) => {
+            const apiUrl = `${GEMINI_API_URL}${API_KEY}`;
+            if (!API_KEY) {
+                console.error("Gemini API Key is empty. Analysis will fail.");
+                throw new Error("Missing Gemini API Key. Cannot perform analysis.");
+            }
+
+            const payload = {
+                contents: [{ parts: [{ text: feedbackText }] }],
+                systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            "sentiment": { "type": "STRING", "description": "POSITIVE, NEGATIVE, or NEUTRAL" },
+                            "topic": { "type": "STRING", "description": "Main product or topic discussed" },
+                            "summary": { "type": "STRING", "description": "Concise single-sentence summary" }
+                        },
+                        "required": ["sentiment", "topic", "summary"]
+                    }
+                }
+            };
+
+            let response;
+            for (let i = 0; i < 3; i++) {
+                try {
+                    response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (response.ok) break;
+                } catch (e) {
+                    if (i < 2) await new Promise(resolve => setTimeout(resolve, Math.pow(2, i) * 1000));
+                    else throw e;
+                }
+            }
+            if (!response || !response.ok) throw new Error(`API request failed with status: ${response ? response.status : 'Unknown'}`);
+
+            const result = await response.json();
+            const candidate = result.candidates?.[0];
+            
+            if (candidate && candidate.content?.parts?.[0]?.text) {
+                const rawText = candidate.content.parts[0].text;
+                const parsedJson = safeJsonParse(rawText);
+                
+                if (parsedJson) {
+                    return { text: parsedJson, sources: [] };
+                }
+                
+                return null;
+            }
+            return null;
+        };
+
+        // --- FIREBASE FUNCTIONS ---
+
+        const getCollectionRef = () => {
+            return collection(db, "feedback_entries");
+        }
+        
+        const initializeFirebase = async () => {
+            if (!firebaseConfig.projectId || !firebaseConfig.apiKey || !API_KEY) {
+                const errorMessage = "Firebase or Gemini API configuration is incomplete. Please fill all required values.";
+                console.error(errorMessage);
+                listPlaceholder.innerHTML = `<strong class='text-red-500'>TRUTI:</strong> ${errorMessage}`;
+                totalFeedbackElement.textContent = "N/A";
+                return;
+            }
+            
+            try {
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                
+                await signInAnonymously(auth);
+                
+                userId = auth.currentUser?.uid || 'anonymous';
+                isFirebaseReady = true;
+                
+                console.log("Firebase initialized and user authenticated.");
+                
+                setupEventListeners();
+                setupRealtimeListener();
+
+            } catch (error) {
+                console.error("Firebase Initialization Error:", error);
+                alertUser("Firebase failed to initialize or authenticate. Check your config/network.", 'error');
+                listPlaceholder.innerHTML = `<strong class='text-red-500'>TRUTI:</strong> Firebase initialization fail ho gayi. (${error.message})`;
+                isFirebaseReady = false;
+            }
+        };
+
+        const saveFeedback = async (feedbackText, analysisResult) => {
+            if (!isFirebaseReady) {
+                throw new Error("Firebase not initialized. Cannot save data.");
+            }
+
+            const newFeedback = {
+                rawText: feedbackText,
+                analysis: analysisResult.text,
+                timestamp: Timestamp.now(),
+                userId: userId,
+                sentiment: typeof analysisResult.text === 'object' ? analysisResult.text.sentiment : 'ERROR',
+                topic: typeof analysisResult.text === 'object' ? analysisResult.text.topic : 'N/A',
+                summary: typeof analysisResult.text === 'object' ? analysisResult.text.summary : analysisResult.text,
+            };
+
+            await addDoc(getCollectionRef(), newFeedback);
+        };
+
+        const setupRealtimeListener = () => {
+            if (!isFirebaseReady) {
+                listPlaceholder.textContent = "Firebase is not ready. Cannot load data.";
+                return;
+            }
+
+            const q = query(getCollectionRef(), orderBy("timestamp", "desc"));
+            
+            onSnapshot(q, (snapshot) => {
+                const feedbacks = [];
+                const sentimentCounts = { POSITIVE: 0, NEGATIVE: 0, NEUTRAL: 0, ERROR: 0 };
+
+                snapshot.forEach((doc) => {
+                    const data = doc.data();
+                    feedbacks.push({ id: doc.id, ...data });
+
+                    const sentiment = data.sentiment ? data.sentiment.toUpperCase() : 'ERROR';
+                    if (sentimentCounts[sentiment] !== undefined) {
+                        sentimentCounts[sentiment]++;
+                    } else {
+                        sentimentCounts['ERROR']++;
+                    }
+                });
+
+                updateDashboard(feedbacks, sentimentCounts);
+            }, (error) => {
+                console.error("Error fetching feedback:", error);
+                alertUser("Failed to load real-time data. Check your Firestore rules.", 'error');
+                listPlaceholder.textContent = "Error loading data. Check console for rules error.";
+            });
+        };
+
+        // --- DASHBOARD UPDATE & RENDERING (SHARED) ---
+
+        const calculateTopTopics = (feedbacks) => {
+            const topicCounts = {};
+            feedbacks.forEach(item => {
+                const topic = item.topic ? item.topic.trim() : 'Uncategorized';
+                if (topic !== 'N/A' && topic !== 'ERROR') {
+                    topicCounts[topic] = (topicCounts[topic] || 0) + 1;
+                }
+            });
+
+            return Object.entries(topicCounts)
+                .sort(([, countA], [, countB]) => countB - countA)
+                .slice(0, 5);
+        };
+
+        const renderTopTopics = (topics) => {
+            if (topics.length === 0) {
+                topTopicsList.innerHTML = '<p class="text-gray-400 text-sm">No topics analyzed yet.</p>';
+                return;
+            }
+
+            topTopicsList.innerHTML = topics.map(([topic, count], index) => {
+                const color = ['bg-indigo-100 text-indigo-800', 'bg-teal-100 text-teal-800', 'bg-pink-100 text-pink-800', 'bg-yellow-100 text-yellow-800', 'bg-gray-100 text-gray-800'][index] || 'bg-gray-100 text-gray-800';
+                return `
+                    <div class="flex items-center justify-between p-2 rounded-lg ${color} font-medium text-sm">
+                        <span>${topic}</span>
+                        <span class="font-bold">${count}</span>
+                    </div>
+                `;
+            }).join('');
+        };
+
+
+        const updateDashboard = (feedbacks, sentimentCounts) => {
+            // Update Total Feedback count 
+            totalFeedbackElement.textContent = feedbacks.length;
+            
+            // Update Raw Feedback List (Now only used on Officer Page)
+            if (feedbacks.length === 0) {
+                listPlaceholder.classList.remove('hidden');
+                listPlaceholder.textContent = "No feedback recorded yet. (अभी तक कोई फीडबैक दर्ज नहीं हुआ है।)";
+            } else {
+                listPlaceholder.classList.add('hidden');
+                feedbackList.innerHTML = feedbacks.map(item => renderFeedbackItem(item)).join('');
+                lucide.createIcons();
+            }
+
+            // Update Analysis Components 
+            updateSentimentChart(sentimentCounts);
+            const topTopics = calculateTopTopics(feedbacks);
+            renderTopTopics(topTopics);
+        };
+
+        const renderFeedbackItem = (item) => {
+            let sentimentClass = '';
+            let sentimentIcon = '';
+            let borderColor = '';
+            const sentiment = item.sentiment ? item.sentiment.toUpperCase() : 'ERROR';
+            
+            switch (sentiment) {
+                case 'POSITIVE':
+                    sentimentClass = 'text-green-700 bg-green-50';
+                    sentimentIcon = 'smile';
+                    borderColor = 'border-green-500';
+                    break;
+                case 'NEGATIVE':
+                    sentimentClass = 'text-red-700 bg-red-50';
+                    sentimentIcon = 'frown';
+                    borderColor = 'border-red-500';
+                    break;
+                case 'NEUTRAL':
+                    sentimentClass = 'text-blue-700 bg-blue-50';
+                    sentimentIcon = 'meh';
+                    borderColor = 'border-blue-500';
+                    break;
+                case 'ERROR':
+                default:
+                    sentimentClass = 'text-yellow-700 bg-yellow-50';
+                    sentimentIcon = 'alert-triangle';
+                    borderColor = 'border-yellow-500';
+                    break;
+            }
+
+            let analysisText = item.summary;
+            if (sentiment === 'ERROR') {
+                analysisText = `<span class="font-bold text-red-600">Analysis Error:</span> ${item.summary || 'Failed to analyze content. Check console.'}`;
+            }
+            
+            const displayDate = item.timestamp && item.timestamp.toDate ? new Date(item.timestamp.toDate()).toLocaleDateString('en-IN') : 'N/A';
+
+            return `
+                <div class="p-4 border-l-4 ${borderColor} ${sentimentClass} rounded-xl shadow-sm hover:shadow-md transition duration-150">
+                    <div class="flex items-center justify-between mb-2 border-b border-gray-100 pb-1">
+                        <div class="flex items-center font-bold text-base uppercase">
+                            <i data-lucide="${sentimentIcon}" class="w-5 h-5 mr-2"></i>
+                            ${sentiment}
+                        </div>
+                        <span class="text-xs text-gray-500">${displayDate}</span>
+                    </div>
+                    
+                    <p class="text-gray-800 italic mb-2 pt-1 text-sm">
+                        <span class="font-semibold text-gray-600">Raw:</span> ${item.rawText} 
+                    </p>
+                    <p class="text-sm text-gray-600 border-t border-gray-100 pt-2">
+                        <span class="font-bold text-gray-700">Summary:</span> ${analysisText}
+                    </p>
+                    <p class="text-xs text-gray-400 mt-1">Topic: <span class="font-semibold text-gray-500">${item.topic}</span></p>
+                </div>
+            `;
+        };
+
+        const updateSentimentChart = (counts) => {
+            const ctx = document.getElementById('sentiment-chart').getContext('2d');
+            const data = {
+                labels: ['Positive', 'Negative', 'Neutral', 'Error'],
+                datasets: [{
+                    data: [counts.POSITIVE, counts.NEGATIVE, counts.NEUTRAL, counts.ERROR],
+                    backgroundColor: [
+                        '#10b981',    // Green
+                        '#ef4444',    // Red
+                        '#3b82f6',    // Blue
+                        '#f59e0b',    // Amber
+                    ],
+                    hoverOffset: 8,
+                    borderWidth: 1,
+                    borderColor: '#fff'
+                }]
+            };
+
+            const options = {
+                responsive: true, maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'bottom', labels: { color: '#4b5563', font: { size: 14 } } },
+                    tooltip: {
+                        callbacks: {
+                            label: (context) => {
+                                return `${context.label || ''}: ${context.parsed || 0} entries`;
+                            }
+                        }
+                    }
+                },
+                layout: {
+                    padding: { top: 10, bottom: 0 }
+                }
+            };
+
+            if (chartInstance) {
+                chartInstance.data = data;
+                chartInstance.update();
+            } else {
+                chartInstance = new Chart(ctx, { type: 'doughnut', data: data, options: options });
+            }
+        };
+
+        // --- SPEECH RECOGNITION / EVENT HANDLERS ---
+
+        let isRecording = false;
+        let recognition = null;
+        
+        const initializeRecognition = () => {
+            if ('webkitSpeechRecognition' in window) {
+                recognition = new webkitSpeechRecognition();
+                recognition.continuous = false;
+                recognition.interimResults = false;
+                recognition.lang = 'hi-IN';
+                speechStatusElement.textContent = 'Voice recording is supported. Click the mic to speak.';
+            } else {
+                speechStatusElement.textContent = 'Voice recording is not supported in this browser. Please type your feedback.';
+                recordBtn.disabled = true;
+                recordBtn.classList.replace('bg-red-600', 'bg-gray-400');
+            }
+
+            if (recognition) {
+                recognition.onstart = () => {
+                    isRecording = true;
+                    recordBtn.classList.replace('bg-red-600', 'bg-red-800');
+                    recordBtn.innerHTML = '<span class="flex items-center justify-center"><i data-lucide="mic-off" class="w-5 h-5 mr-2"></i> बोलना बंद करें (Stop Speaking)</span>';
+                    submitBtn.disabled = true;
+                    lucide.createIcons();
+                };
+
+                recognition.onresult = (event) => {
+                    const transcript = event.results[0][0].transcript;
+                    feedbackTextarea.value = transcript;
+                    submitBtn.disabled = feedbackTextarea.value.trim() === ''; 
+                };
+
+                recognition.onerror = (event) => {
+                    console.error('Speech recognition error', event.error);
+                    alertUser(`Voice input error: ${event.error}`, 'error');
+                    stopRecordingUI();
+                };
+
+                recognition.onend = () => {
+                    stopRecordingUI();
+                };
+            }
+        };
+
+        const stopRecordingUI = () => {
+            isRecording = false;
+            recordBtn.classList.replace('bg-red-800', 'bg-red-600');
+            recordBtn.innerHTML = '<span class="flex items-center justify-center"><i data-lucide="mic" class="w-5 h-5 mr-2"></i> रिकॉर्ड करें (Record)</span>';
+            submitBtn.disabled = feedbackTextarea.value.trim() === '';
+            lucide.createIcons();
+        };
+
+        const handleRecordClick = () => {
+            if (!recognition) return;
+            if (isRecording) {
+                recognition.stop();
+            } else {
+                feedbackTextarea.value = '';
+                recognition.start();
+            }
+        };
+
+        const handleSubmitClick = async () => {
+            const feedbackText = feedbackTextarea.value.trim();
+            if (!feedbackText) return;
+
+            if (!isFirebaseReady) {
+                alertUser("Database is not ready. Please check Firebase configuration.", 'error');
+                return;
+            }
+
+            recordBtn.disabled = true;
+            submitBtn.disabled = true;
+            loadingIndicator.classList.remove('hidden');
+
+            let analysisResult = { text: { sentiment: 'ERROR', topic: 'N/A', summary: 'Error: Analysis API failed or returned an unparseable response.' }, sources: [] }; 
+
+            try {
+                // 1. Get Analysis
+                const result = await analyzeFeedback(feedbackText);
+                if (result && result.text && typeof result.text === 'object') {
+                    analysisResult = result;
+                    alertUser("Analysis complete! Saving feedback. (विश्लेषण पूरा हुआ!)", 'info');
+                } else {
+                    console.error("Analysis API returned empty or invalid content:", result);
+                    alertUser("Analysis returned empty/invalid content. Saving raw feedback with error. (विश्लेषण डेटा अमान्य है।)", 'error');
+                }
+
+            } catch (error) {
+                console.error("Analysis API call failed:", error);
+                alertUser(`The analysis API call failed: ${error.message}. (विश्लेषण API कॉल में त्रुटि हुई।)`, 'error');
+            }
+
+            // 2. Save to Firestore
+            try {
+                await saveFeedback(feedbackText, analysisResult);
+                feedbackTextarea.value = '';
+                alertUser("Feedback saved successfully! (फीडबैक सफलतापूर्वक सहेज लिया गया है।)", 'success');
+
+            } catch (error) {
+                console.error("Submission failed (Firestore save error):", error);
+                alertUser(`Failed to save data to Firestore: ${error.message}`, 'error');
+            } finally {
+                loadingIndicator.classList.add('hidden');
+                recordBtn.disabled = false;
+                submitBtn.disabled = feedbackTextarea.value.trim() === '';
+            }
+        };
+
+        const setupEventListeners = () => {
+            // Main page event listeners
+            recordBtn.addEventListener('click', handleRecordClick);
+            submitBtn.addEventListener('click', handleSubmitClick);
+            feedbackTextarea.addEventListener('input', () => {
+                submitBtn.disabled = feedbackTextarea.value.trim() === '';
+            });
+
+            // Navbar page switching listeners
+            navFarmer.addEventListener('click', (e) => {
+                e.preventDefault();
+                switchPage('farmer');
+            });
+            navOfficer.addEventListener('click', (e) => {
+                e.preventDefault();
+                switchPage('officer');
+            });
+
+            // Handle initial hash load if present
+            if (window.location.hash === '#officer-dashboard') {
+                switchPage('officer');
+            } else {
+                switchPage('farmer');
+            }
+        };
+
+        // --- INITIALIZATION ---
+        initializeRecognition();
+        initializeFirebase();
+
+        // Initial icon rendering for the static page elements
+        lucide.createIcons();
+    </script>
+</body>
+</html>
